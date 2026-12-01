@@ -31,6 +31,10 @@ async function main() {
     const abi = contractOutput.abi;
     const bytecode = '0x' + contractOutput.evm.bytecode.object;
 
+    // Save ABI artifact so backend routes stay synced with the compiled contract
+    const artifactPath = path.join(__dirname, 'Blockchain', 'CaseDiarySystemArtifact.json');
+    fs.writeFileSync(artifactPath, JSON.stringify({ abi }, null, 2), 'utf8');
+
     const provider = new ethers.JsonRpcProvider(process.env.GANACHE_URL || 'http://127.0.0.1:7545');
     const wallet = new ethers.Wallet(process.env.PRIVATE_KEY, provider);
 

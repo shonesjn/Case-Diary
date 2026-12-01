@@ -6,9 +6,10 @@
 **/.env
 backend/serviceAccountKey.json
 
-# Build outputs
+# Build outputs & off-chain encrypted storage
 frontend/build/
 dist/
+backend/storage/
 
 # Logs & OS/Editor temp files
 *.log

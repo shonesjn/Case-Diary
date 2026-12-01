@@ -2,12 +2,14 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const caseDiaryRoutes = require('./routes/caseDiaryRoutes');
+const evidenceRoutes = require('./routes/evidenceRoutes');
 
 const app = express();
 
 app.use(express.json());
 app.use(cors()); // Allow frontend to communicate with backend
 app.use('/api/case', caseDiaryRoutes);
+app.use('/api/evidence', evidenceRoutes);
 
 const bodyParser = require('body-parser');
 const nodemailer = require('nodemailer');

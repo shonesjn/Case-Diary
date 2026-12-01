@@ -996,6 +996,10 @@ const DashboardPage = () => {
       setTransferMap(tMap);
 
       if (firsRes.data.success) {
+        if (firsRes.data.effectiveAddress && firsRes.data.effectiveAddress.toLowerCase() !== addr.toLowerCase()) {
+          localStorage.setItem('userAddress', firsRes.data.effectiveAddress);
+          setOfficerAddress(firsRes.data.effectiveAddress);
+        }
         setFIRs(firsRes.data.firs || []);
       } else {
         setFIRs([]);
@@ -1059,16 +1063,22 @@ const DashboardPage = () => {
       console.log('FIR created successfully:', response.data);
       alert(`FIR ${trimmedFir} created successfully!`);
 
+      if (response.data?.signerAddress) {
+        localStorage.setItem('userAddress', response.data.signerAddress);
+        setOfficerAddress(response.data.signerAddress);
+      }
+
       setFIRData({
         firNumber: '',
         creationDate: new Date().toISOString().split('T')[0]
       });
       setShowCreateFIRModal(false);
+      setSelectedFirNo(trimmedFir);
+      await fetchOfficerFIRs();
     } catch (error) {
       console.error('FIR Creation Error:', error);
       alert('Failed to create FIR. ' + (error.response?.data?.error || error.response?.data?.message || 'Please try again.'));
     }
-    fetchOfficerFIRs();
   };
 
   const formatAddress = (addr) => {
@@ -1120,6 +1130,16 @@ const DashboardPage = () => {
             <NavButton type="button" $active onClick={() => navigate('/dashboard')}>
               <span className="material-symbols-outlined" aria-hidden="true">folder_open</span>
               <span>Cases</span>
+            </NavButton>
+
+            <NavButton type="button" onClick={() => navigate('/evidence')}>
+              <span className="material-symbols-outlined" aria-hidden="true">verified_user</span>
+              <span>Evidence Vault</span>
+            </NavButton>
+
+            <NavButton type="button" onClick={() => navigate('/verify-evidence')}>
+              <span className="material-symbols-outlined" aria-hidden="true">fact_check</span>
+              <span>Verify Evidence</span>
             </NavButton>
 
             <NavButton type="button" onClick={() => navigate('/access-logs')}>

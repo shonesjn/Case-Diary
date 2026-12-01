@@ -11,6 +11,7 @@ import CaseDetailsPage from './pages/DashboardPage/CaseDetailsPage.jsx';
 import CaseDiaryDetailsPage from './pages/DashboardPage/CaseDiaryDetailsPage.jsx';
 import AddCaseDiaryPage from './pages/DashboardPage/AddCaseDiaryPage.jsx';
 import EvidencePage from './pages/DashboardPage/EvidencePage.jsx';
+import VerifyEvidencePage from './pages/DashboardPage/VerifyEvidencePage.jsx';
 import AccessLogsPage from './pages/DashboardPage/AccessLogsPage.jsx';
 import TransferCasePage from './pages/DashboardPage/TransferCasePage.jsx';
 
@@ -73,6 +74,7 @@ function AnimatedRoutes({ isAuthenticated }) {
                         <Route path="/case-diary-details" element={<CaseDiaryDetailsPage />} />
                         <Route path="/add-case-diary" element={<AddCaseDiaryPage />} />
                         <Route path="/evidence" element={<EvidencePage />} />
+                        <Route path="/verify-evidence" element={<VerifyEvidencePage />} />
                         <Route path="/access-logs" element={<AccessLogsPage />} />
                         <Route path="/transfer-case" element={<TransferCasePage />} />
                     </>

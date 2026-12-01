@@ -53,6 +53,22 @@ contract CaseDiarySystem {
         bool isPending;
     }
 
+    struct EvidenceItem {
+        uint256 evidenceId;
+        uint256 firNumber;
+        string evidenceType;
+        string description;
+        string fileName;
+        string mimeType;
+        uint256 fileSize;
+        string sha256Hash;
+        string storageRef;
+        address registeredBy;
+        address currentCustodian;
+        uint256 registeredAt;
+        bool exists;
+    }
+
 
     mapping(address => SignupRequest) public signupRequests;
     mapping(address => bool) public isApproved;
@@ -61,6 +77,10 @@ contract CaseDiarySystem {
     mapping(uint256 => FIR) public firCases;
     mapping(uint256 => CaseTransferRequest) public transferRequests;
     uint256[] public firNumbers;
+
+    uint256 public nextEvidenceId = 1;
+    mapping(uint256 => EvidenceItem) public evidenceItems;
+    mapping(uint256 => uint256[]) private firEvidenceIds;
 
     event AdminAdded(address newAdmin);
     event AdminRemoved(address removedAdmin);
@@ -74,6 +94,13 @@ contract CaseDiarySystem {
     event IOStatusUpdated(address indexed io, bool isSuspendedOrDeceased);
     event SignupRequested(address indexed user, Role requestedRole);
     event SignupApproved(address indexed user, Role assignedRole);
+    event EvidenceRegistered(
+        uint256 indexed evidenceId,
+        uint256 indexed firNumber,
+        string evidenceType,
+        string sha256Hash,
+        address registeredBy
+    );
 
     modifier onlyAdmin() {
         require(admins[msg.sender], "Only admin can perform this action");
@@ -360,5 +387,83 @@ contract CaseDiarySystem {
 
     return requests;
 }
+
+    function registerEvidence(
+        uint256 firNumber,
+        string memory evidenceType,
+        string memory description,
+        string memory fileName,
+        string memory mimeType,
+        uint256 fileSize,
+        string memory sha256Hash,
+        string memory storageRef
+    ) external onlyIO returns (uint256) {
+        require(!isSuspendedOrDeceased[msg.sender], "IO is suspended or deceased");
+        require(firCases[firNumber].firNumber != 0, "FIR does not exist");
+        require(firCases[firNumber].currentIO == msg.sender, "Only current IO can register evidence");
+
+        uint256 evidenceId = nextEvidenceId++;
+        evidenceItems[evidenceId] = EvidenceItem({
+            evidenceId: evidenceId,
+            firNumber: firNumber,
+            evidenceType: evidenceType,
+            description: description,
+            fileName: fileName,
+            mimeType: mimeType,
+            fileSize: fileSize,
+            sha256Hash: sha256Hash,
+            storageRef: storageRef,
+            registeredBy: msg.sender,
+            currentCustodian: msg.sender,
+            registeredAt: block.timestamp,
+            exists: true
+        });
+
+        firEvidenceIds[firNumber].push(evidenceId);
+
+        emit EvidenceRegistered(evidenceId, firNumber, evidenceType, sha256Hash, msg.sender);
+        return evidenceId;
+    }
+
+    function getEvidenceByFIR(uint256 firNumber) external view returns (EvidenceItem[] memory) {
+        require(firCases[firNumber].firNumber != 0, "FIR not found");
+        uint256[] storage ids = firEvidenceIds[firNumber];
+        EvidenceItem[] memory items = new EvidenceItem[](ids.length);
+        for (uint256 i = 0; i < ids.length; i++) {
+            items[i] = evidenceItems[ids[i]];
+        }
+        return items;
+    }
+
+    function getEvidenceDetails(uint256 evidenceId) external view returns (EvidenceItem memory) {
+        require(evidenceItems[evidenceId].exists, "Evidence not found");
+        return evidenceItems[evidenceId];
+    }
+
+    function isAuthorizedForEvidence(uint256 evidenceId, address user) public view returns (bool) {
+        if (!evidenceItems[evidenceId].exists) return false;
+        EvidenceItem storage item = evidenceItems[evidenceId];
+        FIR storage fir = firCases[item.firNumber];
+        return (
+            user == item.registeredBy ||
+            user == item.currentCustodian ||
+            user == fir.currentIO ||
+            user == fir.reportingSuperior ||
+            fir.accessList[user] ||
+            admins[user]
+        );
+    }
+
+    function verifyEvidenceHash(
+        uint256 evidenceId,
+        string memory submittedHash
+    ) external view returns (bool isMatch, string memory registeredHash, uint256 firNumber) {
+        require(evidenceItems[evidenceId].exists, "Evidence not found");
+        require(isAuthorizedForEvidence(evidenceId, msg.sender), "Access denied");
+
+        EvidenceItem storage item = evidenceItems[evidenceId];
+        isMatch = keccak256(bytes(submittedHash)) == keccak256(bytes(item.sha256Hash));
+        return (isMatch, item.sha256Hash, item.firNumber);
+    }
 
 }

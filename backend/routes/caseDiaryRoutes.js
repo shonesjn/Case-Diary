@@ -1021,7 +1021,8 @@ router.post("/createFIR", async (req, res) => {
         res.json({
             success: true,
             message: `FIR ${firNumber} created successfully`,
-            transactionHash: tx.hash
+            transactionHash: tx.hash,
+            signerAddress: wallet.address
         });
     } catch (error) {
         console.error("Error creating FIR:", error);
@@ -1040,15 +1041,23 @@ router.get("/getFIRsByOfficer", async (req, res) => {
             return res.status(400).json({ success: false, message: "Officer address required" });
         }
 
-        const firs = await contract.getFIRsByIO(officerAddress); // Fetch FIRs assigned to this officer
+        let effectiveAddress = officerAddress;
+        let firs = await contract.getFIRsByIO(officerAddress); // Fetch FIRs assigned to this officer
+        if ((!firs || firs.length === 0) && officerAddress.toLowerCase() !== wallet.address.toLowerCase()) {
+            const signerFirs = await contract.getFIRsByIO(wallet.address);
+            if (signerFirs && signerFirs.length > 0) {
+                firs = signerFirs;
+                effectiveAddress = wallet.address;
+            }
+        }
         if (!firs || firs.length === 0) {
-            return res.json({ success: true, firs: [] });
+            return res.json({ success: true, firs: [], effectiveAddress });
         }
     
         // Convert each BigInt to a string before sending
         const firsFormatted = firs.map(fir => fir.toString());
         
-        res.json({ success: true, firs: firsFormatted });
+        res.json({ success: true, firs: firsFormatted, effectiveAddress });
     } catch (error) {
         console.error("Error fetching FIRs:", error);
         res.status(500).json({ success: false, message: "Error fetching FIRs" });

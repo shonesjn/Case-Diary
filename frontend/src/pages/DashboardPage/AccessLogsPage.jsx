@@ -886,6 +886,16 @@ const AccessLogsPage = () => {
               <span>Cases</span>
             </NavButton>
 
+            <NavButton type="button" onClick={() => navigate('/evidence')}>
+              <span className="material-symbols-outlined" aria-hidden="true">verified_user</span>
+              <span>Evidence Vault</span>
+            </NavButton>
+
+            <NavButton type="button" onClick={() => navigate('/verify-evidence')}>
+              <span className="material-symbols-outlined" aria-hidden="true">fact_check</span>
+              <span>Verify Evidence</span>
+            </NavButton>
+
             <NavButton type="button" $active onClick={() => navigate('/access-logs')}>
               <span className="material-symbols-outlined" aria-hidden="true">description</span>
               <span>Access Logs</span>

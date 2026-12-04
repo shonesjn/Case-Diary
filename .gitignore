@@ -1,0 +1,19 @@
+# Dependencies
+**/node_modules/
+
+# Environment & Secret Keys
+.env
+**/.env
+backend/serviceAccountKey.json
+
+# Build outputs
+frontend/build/
+dist/
+
+# Logs & OS/Editor temp files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+**/~$*
+**/*.tmp

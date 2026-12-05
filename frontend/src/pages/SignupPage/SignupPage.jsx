@@ -215,6 +215,7 @@ const SignupPage = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [resendDisabled, setResendDisabled] = useState(false);
     const [devOtp, setDevOtp] = useState('');
+    const [emailError, setEmailError] = useState('');
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -282,7 +283,11 @@ const SignupPage = () => {
             }
         } catch (error) {
             console.error("Error:", error);
-            setErrors(prevErrors => ({ ...prevErrors, general: error.message }));
+            const friendlyMessage =
+                error?.code === 'auth/email-already-in-use'
+                    ? 'This email is already registered in Firebase. Please log in instead, or use a different email (e.g. name+test@gmail.com).'
+                    : error.message;
+            setErrors(prevErrors => ({ ...prevErrors, general: friendlyMessage }));
         } finally {
             setIsSubmitting(false);
         }
@@ -325,6 +330,7 @@ const SignupPage = () => {
                 setOtpSent(true);
                 setShowOtpField(true);
                 setDevOtp(response.devOtp || '');
+                setEmailError(response.emailError || '');
                 setResendDisabled(true);
                 setTimeout(() => setResendDisabled(false), 60000); // Enable resend after 60 sec
             } else {
@@ -461,7 +467,7 @@ const SignupPage = () => {
                 {otpSent && (
                     <OtpMessage>
                         {devOtp
-                            ? `Email delivery unavailable — Dev OTP: ${devOtp}`
+                            ? `Dev OTP: ${devOtp}${emailError ? ` (EmailJS: ${emailError})` : ''}`
                             : 'OTP sent to your email. Check inbox/spam.'}
                     </OtpMessage>
                 )}

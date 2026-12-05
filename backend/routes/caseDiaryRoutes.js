@@ -1244,7 +1244,7 @@ router.post("/requestCaseTransfer", async (req, res) => {
         const { firNumber, newIO } = req.body;
 
         // Call smart contract function
-        const tx = await contract.requestCaseTransfer(firNumber, newIO);
+        const tx = await contract.requestCaseTransfer(ethers.toBigInt(firNumber), newIO);
         await tx.wait(); // Wait for transaction to be mined
 
         res.status(200).json({
@@ -1257,7 +1257,7 @@ router.post("/requestCaseTransfer", async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Error requesting case transfer",
-            error: error.message
+            error: error.reason || error.message
         });
     }
 });
@@ -1267,7 +1267,7 @@ router.post("/approveCaseTransfer", async (req, res) => {
         const { firNumber } = req.body;
 
         // Call the smart contract function
-        const tx = await contract.approveCaseTransfer(firNumber);
+        const tx = await contract.approveCaseTransfer(ethers.toBigInt(firNumber));
         await tx.wait(); // Wait for transaction to be mined
 
         res.status(200).json({
@@ -1280,7 +1280,7 @@ router.post("/approveCaseTransfer", async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Error approving case transfer",
-            error: error.message
+            error: error.reason || error.message
         });
     }
 });
@@ -1289,17 +1289,24 @@ router.get("/getAllTransferRequests", async (req, res) => {
     try {
         // Call the smart contract function
         const requests = await contract.getAllTransferRequests();
+        const formatted = requests.map((r) => ({
+            firNumber: r.firNumber.toString(),
+            requestedBy: r.requestedBy,
+            newIO: r.newIO,
+            approved: Boolean(r.approved)
+        }));
 
         res.json({
             success: true,
             message: "Case transfer requests fetched successfully",
-            data: requests
+            data: formatted
         });
     } catch (error) {
+        console.error("Error fetching transfer requests:", error);
         res.status(500).json({
             success: false,
             message: "Error fetching case transfer requests",
-            error: error.message
+            error: error.reason || error.message
         });
     }
 });
@@ -1395,10 +1402,18 @@ router.post("/revokeAccessToFIR", async (req, res) => {
         const tx = await contract.revokeAccessToFIR(firNumber, user);
         await tx.wait(); // Wait for transaction confirmation
 
-        res.json({ success: true, message: `Access revoked for user ${user} on FIR ${firNumber}` });
+        res.json({
+            success: true,
+            message: `Access revoked for user ${user} on FIR ${firNumber}`,
+            transactionHash: tx.hash
+        });
     } catch (error) {
         console.error("Error revoking access to FIR:", error);
-        res.status(500).json({ success: false, message: "Error revoking access", error: error.message });
+        res.status(500).json({
+            success: false,
+            message: "Error revoking access",
+            error: error.reason || error.message
+        });
     }
 });
 
@@ -1409,10 +1424,109 @@ router.post("/grantAccessToFIR", async (req, res) => {
         const tx = await contract.grantAccessToFIR(firNumber, user);
         await tx.wait(); // Wait for transaction confirmation
 
-        res.json({ success: true, message: `Access granted to user ${user} for FIR ${firNumber}` });
+        res.json({
+            success: true,
+            message: `Access granted to user ${user} for FIR ${firNumber}`,
+            transactionHash: tx.hash
+        });
     } catch (error) {
         console.error("Error granting access to FIR:", error);
-        res.status(500).json({ success: false, message: "Error granting access", error: error.message });
+        res.status(500).json({
+            success: false,
+            message: "Error granting access",
+            error: error.reason || error.message
+        });
+    }
+});
+
+router.get("/getAccessLogs/:officerAddress", async (req, res) => {
+    try {
+        const officerAddress = (req.params.officerAddress || "").trim().toLowerCase();
+        if (!officerAddress) {
+            return res.status(400).json({ success: false, message: "Officer address required" });
+        }
+
+        const [grantedEvents, revokedEvents] = await Promise.all([
+            contract.queryFilter(contract.filters.AccessGranted(), 0, "latest"),
+            contract.queryFilter(contract.filters.AccessRevoked(), 0, "latest")
+        ]);
+
+        const allEvents = [
+            ...grantedEvents.map(ev => ({ type: "grant", ev })),
+            ...revokedEvents.map(ev => ({ type: "revoke", ev }))
+        ].sort((a, b) => (a.ev.blockNumber - b.ev.blockNumber) || (a.ev.index - b.ev.index));
+
+        // Build current active ACL per FIR from event history
+        const aclByFir = {};
+        for (const item of allEvents) {
+            const firNum = item.ev.args[0].toString();
+            const targetAddr = item.ev.args[1];
+            const key = targetAddr.toLowerCase();
+            if (!aclByFir[firNum]) aclByFir[firNum] = {};
+
+            if (item.type === "grant") {
+                aclByFir[firNum][key] = {
+                    wallet: targetAddr,
+                    txHash: item.ev.transactionHash,
+                    blockNumber: item.ev.blockNumber
+                };
+            } else {
+                delete aclByFir[firNum][key];
+            }
+        }
+
+        // Resolve role labels for all active grantees
+        const firAccess = {};
+        const grantedToMe = [];
+
+        for (const [firNum, map] of Object.entries(aclByFir)) {
+            const entries = [];
+            let currentIO = "";
+            try {
+                const firInfo = await contract.firCases(ethers.toBigInt(firNum));
+                currentIO = firInfo.currentIO || "";
+            } catch (_) {}
+
+            for (const [key, info] of Object.entries(map)) {
+                let roleLabel = "Authorized User";
+                try {
+                    const roleNum = Number(await contract.userRoles(info.wallet));
+                    roleLabel = roleNum === 1 ? "Investigating Officer" : roleNum === 2 ? "Judge / Court" : "Authorized User";
+                } catch (_) {}
+
+                const item = {
+                    wallet: info.wallet,
+                    role: roleLabel,
+                    txHash: info.txHash,
+                    blockNumber: info.blockNumber
+                };
+                entries.push(item);
+
+                if (key === officerAddress && currentIO.toLowerCase() !== officerAddress) {
+                    grantedToMe.push({
+                        firNumber: firNum,
+                        owner: currentIO,
+                        role: roleLabel,
+                        txHash: info.txHash,
+                        blockNumber: info.blockNumber
+                    });
+                }
+            }
+            firAccess[firNum] = entries;
+        }
+
+        res.json({
+            success: true,
+            firAccess,
+            grantedToMe
+        });
+    } catch (error) {
+        console.error("Error fetching access logs:", error);
+        res.status(500).json({
+            success: false,
+            message: "Error fetching access logs",
+            error: error.reason || error.message
+        });
     }
 });
 

@@ -1,468 +1,1166 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
-import { FaFolder, FaFileAlt, FaExchangeAlt, FaUser, FaSignOutAlt, FaCaretDown, FaPlus, FaTimes } from 'react-icons/fa';
+import axios from 'axios';
+import { logoutUser, auth, db } from '../../services/auth.js';
+import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import LiveClock from '../../components/LiveClock.jsx';
 
-// Styled Components
-const Container = styled.div`
-    display: flex;
-    height: 100vh;
-    background-color: #fff;
-    font-family: 'Poppins', sans-serif;
+// Styled Components matching CaseSecure Access Logs design
+const Shell = styled.div`
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #fbf8ff;
+  color: #1b1b21;
+  font-family: 'Recursive', sans-serif;
+  -webkit-font-smoothing: antialiased;
+
+  @media (min-width: 768px) {
+    flex-direction: row;
+  }
 `;
 
-const Sidebar = styled.aside`
-    width: 240px;
-    background-color: #2a3272;
-    color: white;
-    padding: 25px;
+const CommandRail = styled.aside`
+  width: 100%;
+  flex-shrink: 0;
+  background-color: #182078;
+  color: #ffffff;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  box-sizing: border-box;
+
+  @media (min-width: 768px) {
+    width: 16rem;
+  }
+`;
+
+const RailTop = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+`;
+
+const BrandRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+`;
+
+const BrandIconBox = styled.div`
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background-color: #00055f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(132, 141, 231, 0.3);
+
+  .material-symbols-outlined {
+    font-size: 22px;
+    color: #ffffff;
+  }
+`;
+
+const BrandText = styled.div`
+  display: flex;
+  flex-direction: column;
+`;
+
+const BrandTitle = styled.span`
+  font-family: 'Archivo', sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: #ffffff;
+`;
+
+const BrandSubtitle = styled.span`
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  color: #bdc2ff;
+`;
+
+const NavList = styled.nav`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+`;
+
+const NavButton = styled.button`
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: none;
+  font-family: 'Recursive', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+
+  background-color: ${props => (props.$active ? '#00055f' : 'transparent')};
+  color: ${props => (props.$active ? '#ffffff' : '#bdc2ff')};
+
+  .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  &:hover {
+    background-color: ${props => (props.$active ? '#00055f' : 'rgba(0, 5, 95, 0.6)')};
+    color: #ffffff;
+  }
+`;
+
+const NodeStatusFooter = styled.div`
+  padding-top: 16px;
+  border-top: 1px solid rgba(132, 141, 231, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .status-row {
     display: flex;
-    flex-direction: column;
     align-items: center;
-`;
-
-const Logo = styled.div`
-    font-size: 26px;
-    font-weight: bold;
-    margin-bottom: 30px;
-`;
-
-const NavList = styled.ul`
-    list-style-type: none;
-    padding: 0;
-    width: 100%;
-`;
-
-const NavItem = styled.li`
-    display: flex;
-    align-items: center;
-    padding: 12px 15px;
-    margin: 8px 0;
-    font-size: 16px;
-    cursor: pointer;
-    border-radius: 8px;
-    transition: background 0.3s ease;
-
-    &:hover {
-        background-color: #3a4282;
-    }
-`;
-
-const MainContent = styled.div`
-    flex: 1;
-    padding: 20px;
-    background-color: #f4f4f4;
-    height: 100vh;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-`;
-
-const Header = styled.header`
-    display: flex;
     justify-content: space-between;
-    align-items: center;
-    background-color: #2a3272;
-    color: white;
-    padding: 15px 20px;
-    border-radius: 10px;
-    margin-bottom: 20px;
-`;
+    gap: 6px;
+  }
 
-const DateTime = styled.div`
-    font-size: 16px;
-`;
-
-const ProfileSection = styled.div`
-    position: relative;
-`;
-
-const ProfileButton = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    
-    .profile-icon {
-        font-size: 18px;
-    }
-
-    &:hover {
-        background-color: #3a4282;
-    }
-`;
-
-const ProfileDropdown = styled.div`
-    position: absolute;
-    top: 100%;
-    right: 0;
-    margin-top: 5px;
-    background-color: white;
-    border-radius: 5px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-    min-width: 180px;
-    z-index: 1000;
-`;
-
-const ProfileDropdownItem = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 15px;
-    color: #333;
-    cursor: pointer;
-    transition: background-color 0.3s;
-
-    &:hover {
-        background-color: #f5f5f5;
-    }
-
-    .icon {
-        font-size: 16px;
-        color: #2a3272;
-    }
-`;
-
-const FormContainer = styled.div`
-    background-color: white;
-    border-radius: 10px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-    margin: 0;
-    overflow: hidden;
-    height: calc(100vh - 140px);
-    display: flex;
-    flex-direction: column;
-`;
-
-const TabNavigation = styled.div`
-    display: flex;
-    background-color: #f8f9fa;
-    border-bottom: 1px solid #ddd;
-    padding: 0;
-    margin: 0;
-`;
-
-const Tab = styled.div`
-    padding: 15px 20px;
-    cursor: pointer;
-    border-bottom: 3px solid transparent;
+  .status-label {
+    font-size: 12px;
+    line-height: 16px;
     font-weight: 500;
-    transition: all 0.3s ease;
-    color: #666;
-    
-    &.active {
-        border-bottom: 3px solid #2a3272;
-        color: #2a3272;
-        background-color: white;
-    }
-    
-    &:hover:not(.active) {
-        background-color: #e8eaf6;
-    }
+    color: #bdc2ff;
+  }
+
+  .status-badge {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    color: #4ba299;
+  }
+
+  .block-label {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 11px;
+    line-height: 16px;
+    color: #bdc2ff;
+  }
 `;
 
-const ContentContainer = styled.div`
-    padding: 25px;
-    background-color: white;
-    flex: 1;
-    overflow-y: auto;
+const MainSurface = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+  min-width: 0;
+  box-sizing: border-box;
 `;
 
-const FIRList = styled.div`
+const TopHeaderBar = styled.header`
+  position: relative;
+  z-index: 20;
+  border-radius: 12px;
+  background-color: #182078;
+  color: #ffffff;
+  padding: 16px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+`;
+
+const OfficerMenuWrapper = styled.div`
+  position: relative;
+`;
+
+const OfficerMenuButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: none;
+  background-color: #00055f;
+  color: #ffffff;
+  font-family: 'Recursive', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+
+  .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  &:hover {
+    opacity: 0.94;
+  }
+`;
+
+const OfficerDropdown = styled.div`
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 8px;
+  width: 16rem;
+  border-radius: 12px;
+  border: 1px solid #c6c5d3;
+  background-color: #ffffff;
+  color: #1b1b21;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.16);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 50;
+
+  .user-meta {
     display: flex;
     flex-direction: column;
-    gap: 15px;
-`;
+    gap: 4px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #c6c5d3;
+  }
 
-const FIRItem = styled.div`
-    padding: 15px;
-    border: 1px solid #ddd;
-    border-radius: 8px;
+  .user-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1b1b21;
+  }
+
+  .user-sub {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 11px;
+    color: #464651;
+    word-break: break-all;
+  }
+
+  .wallet-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 0;
+  }
+
+  .wallet-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #464651;
+  }
+
+  .wallet-addr {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 11px;
+    color: #00055f;
+  }
+
+  .logout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #c6c5d3;
+    background: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    color: #ba1a1a;
+    font-family: 'Recursive', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.3s ease;
+    text-align: left;
+
+    .material-symbols-outlined {
+      font-size: 18px;
+    }
 
     &:hover {
-        background: #f5f5f5;
+      text-decoration: underline;
     }
+  }
 `;
 
-const GrantAccessForm = styled.div`
-    margin-top: 10px;
+const MainContent = styled.main`
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex: 1;
+`;
+
+const TabBar = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border-bottom: 1px solid #c6c5d3;
+`;
+
+const TabButton = styled.button`
+  padding: 0 8px 12px 8px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid ${props => (props.$active ? '#00055f' : 'transparent')};
+  font-family: 'Recursive', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: ${props => (props.$active ? '#00055f' : '#464651')};
+  cursor: pointer;
+  transition: color 100ms ease-out, border-color 100ms ease-out;
+
+  &:hover {
+    color: ${props => (props.$active ? '#00055f' : '#1b1b21')};
+  }
+`;
+
+const PanelStack = styled.section`
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`;
+
+const FirCard = styled.article`
+  border-radius: 12px;
+  border: 1px solid #c6c5d3;
+  background-color: #ffffff;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`;
+
+const FirCardTop = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  .left-col {
     display: flex;
+    flex-direction: column;
     gap: 10px;
-    align-items: center;
-`;
+  }
 
-const Input = styled.input`
-    padding: 8px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    flex: 1;
-`;
-
-const Button = styled.button`
-    padding: 8px 16px;
-    background-color: #2a3272;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: background-color 0.3s;
-
-    &:hover {
-        background-color: #3a4282;
-    }
-`;
-
-const OfficerList = styled.div`
-    margin-top: 10px;
-    padding: 10px;
-    background: #f8f9fa;
-    border-radius: 4px;
-`;
-
-const OfficerItem = styled.div`
+  .meta-row {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 8px 0;
-    border-bottom: 1px solid #eee;
+    gap: 8px;
+  }
 
-    &:last-child {
-        border-bottom: none;
-    }
+  .fir-id {
+    font-family: 'Archivo', sans-serif;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    color: #1b1b21;
+  }
+
+  .fir-sub {
+    font-size: 14px;
+    color: #464651;
+  }
+
+  .auth-count {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 11px;
+    color: #464651;
+  }
 `;
 
-const CaseDiaryList = styled.div`
-    margin-top: 10px;
-    padding: 10px;
-    background: #f8f9fa;
-    border-radius: 4px;
+const PrimaryButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: ${props => (props.$compact ? '8px 16px' : '10px 16px')};
+  border-radius: 8px;
+  border: none;
+  background-color: #00055f;
+  color: #ffffff;
+  font-family: 'Recursive', sans-serif;
+  font-size: ${props => (props.$compact ? '12px' : '14px')};
+  font-weight: 600;
+  cursor: pointer;
+
+  .material-symbols-outlined {
+    font-size: ${props => (props.$compact ? '16px' : '18px')};
+  }
+
+  &:hover:not(:disabled) {
+    background-color: #182078;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 `;
 
-const CaseDiaryItem = styled.div`
+const AccessTableWrap = styled.div`
+  border-radius: 8px;
+  border: 1px solid #c6c5d3;
+  background-color: #f5f2fa;
+  overflow: hidden;
+
+  .scroll-wrap {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    text-align: left;
+    border-collapse: collapse;
+  }
+
+  thead tr {
+    background-color: #efedf5;
+    color: #464651;
+  }
+
+  th {
+    padding: 10px 16px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  tbody tr {
+    border-top: 1px solid #c6c5d3;
+  }
+
+  td {
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+
+  .wallet-cell {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 12px;
+    color: #00055f;
+  }
+
+  .role-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    background-color: #efedf5;
+    color: #1b1b21;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .tx-cell {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 12px;
+    color: #464651;
+  }
+
+  .empty-cell {
+    padding: 16px;
+    text-align: center;
+    font-size: 14px;
+    color: #464651;
+  }
+`;
+
+const RevokeButton = styled.button`
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(186, 26, 26, 0.4);
+  background-color: transparent;
+  color: #ba1a1a;
+  font-family: 'Recursive', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: #ffdad6;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`;
+
+const OtherFirCard = styled.article`
+  border-radius: 12px;
+  border: 1px solid #c6c5d3;
+  background-color: #ffffff;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  .left-col {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 0;
-    border-bottom: 1px solid #eee;
+    flex-direction: column;
+    gap: 4px;
+  }
 
-    &:last-child {
-        border-bottom: none;
+  .top-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .fir-id {
+    font-family: 'Archivo', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    color: #1b1b21;
+  }
+
+  .role-badge {
+    padding: 2px 10px;
+    border-radius: 9999px;
+    background-color: #00332f;
+    color: #4ba299;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .owner-text {
+    font-size: 14px;
+    color: #464651;
+  }
+
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .tx-text {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 12px;
+    color: #00055f;
+  }
+`;
+
+const EmptyBox = styled.div`
+  border-radius: 12px;
+  border: 1px solid #c6c5d3;
+  background-color: #ffffff;
+  padding: 32px 16px;
+  text-align: center;
+  color: #464651;
+  font-size: 14px;
+`;
+
+const ErrorBanner = styled.div`
+  border-radius: 8px;
+  border: 1px solid #f2b8b5;
+  background-color: #ffdad6;
+  color: #93000a;
+  padding: 12px 16px;
+  font-size: 14px;
+`;
+
+const ModalOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+`;
+
+const ModalCard = styled.div`
+  width: 100%;
+  max-width: 28rem;
+  border-radius: 12px;
+  border: 1px solid #c6c5d3;
+  background-color: #ffffff;
+  padding: 32px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+`;
+
+const ModalHeader = styled.header`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  .title-col {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: 'Archivo', sans-serif;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 600;
+    color: #00055f;
+  }
+
+  .fir-tag {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 12px;
+    color: #464651;
+  }
+`;
+
+const CloseIconBtn = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #464651;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #efedf5;
+  }
+`;
+
+const ModalForm = styled.form`
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`;
+
+const ModalField = styled.label`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  span {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1b1b21;
+  }
+
+  input, select {
+    border-radius: 8px;
+    border: 1px solid #c6c5d3;
+    background-color: #ffffff;
+    padding: 10px 16px;
+    font-family: ${props => (props.$mono ? "'Source Code Pro', monospace" : "'Recursive', sans-serif")};
+    font-size: 14px;
+    color: #1b1b21;
+
+    &::placeholder {
+      color: #767683;
     }
+
+    &:focus {
+      outline: none;
+      border-color: #00055f;
+      box-shadow: 0 0 0 2px rgba(0, 5, 95, 0.2);
+    }
+  }
+`;
+
+const ModalActions = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+`;
+
+const CancelButton = styled.button`
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid #c6c5d3;
+  background-color: #ffffff;
+  color: #1b1b21;
+  font-family: 'Recursive', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #f5f2fa;
+  }
 `;
 
 const AccessLogsPage = () => {
-    const navigate = useNavigate();
-    const [showProfileDropdown, setShowProfileDropdown] = useState(false);
-    const [activeTab, setActiveTab] = useState('myFirs');
+  const navigate = useNavigate();
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [activeTab, setActiveTab] = useState('myFirs');
+  const [officerAddress, setOfficerAddress] = useState(() => localStorage.getItem('userAddress') || '');
+  const [officerName, setOfficerName] = useState('Investigating Officer');
+  const [officerEmail, setOfficerEmail] = useState('');
 
-    // Sample data - replace with actual data from your backend
-    const [myFirs, setMyFirs] = useState([
-        {
-            id: 1,
-            number: 'FIR-001',
-            officers: [
-                '0x123...456',
-                '0x789...012'
-            ]
-        },
-        {
-            id: 2,
-            number: 'FIR-002',
-            officers: []
+  const [myFirs, setMyFirs] = useState([]);
+  const [otherFirs, setOtherFirs] = useState([]);
+  const [expandedMap, setExpandedMap] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState('');
+
+  const [grantModalFir, setGrantModalFir] = useState(null);
+  const [grantWallet, setGrantWallet] = useState('');
+  const [grantNote, setGrantNote] = useState('');
+  const [grantSubmitting, setGrantSubmitting] = useState(false);
+  const [grantError, setGrantError] = useState('');
+
+  const resolveOfficerProfile = useCallback(async () => {
+    let addr = localStorage.getItem('userAddress') || '';
+    const currentUser = auth.currentUser;
+
+    if (currentUser) {
+      if (currentUser.email) setOfficerEmail(currentUser.email);
+      try {
+        const snap = await getDoc(doc(db, 'users', currentUser.uid));
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.username) setOfficerName(data.username);
+          if (!addr && data.metamaskAddress) {
+            addr = data.metamaskAddress;
+            localStorage.setItem('userAddress', addr);
+          }
+        } else if (currentUser.email) {
+          const q = query(collection(db, 'users'), where('email', '==', currentUser.email));
+          const qSnap = await getDocs(q);
+          if (!qSnap.empty) {
+            const data = qSnap.docs[0].data();
+            if (data.username) setOfficerName(data.username);
+            if (!addr && data.metamaskAddress) {
+              addr = data.metamaskAddress;
+              localStorage.setItem('userAddress', addr);
+            }
+          }
         }
-    ]);
+      } catch (err) {
+        console.warn('Could not load user profile from Firestore:', err);
+      }
+    }
 
-    const [otherFirs, setOtherFirs] = useState([
-        {
-            id: 3,
-            number: 'FIR-003',
-            caseDiaries: [
-                { id: 1, title: 'Case Diary 1' },
-                { id: 2, title: 'Case Diary 2' }
-            ]
-        },
-        {
-            id: 4,
-            number: 'FIR-004',
-            caseDiaries: []
-        }
-    ]);
+    if (addr) setOfficerAddress(addr);
+    return addr;
+  }, []);
 
-    const [showGrantAccess, setShowGrantAccess] = useState(null);
-    const [officerAddress, setOfficerAddress] = useState('');
-    const [expandedFir, setExpandedFir] = useState(null);
+  const loadAccessData = useCallback(async () => {
+    setLoading(true);
+    setPageError('');
+    try {
+      const addr = await resolveOfficerProfile();
+      if (!addr) {
+        setPageError('Officer wallet address not found. Please connect MetaMask or log in again.');
+        setLoading(false);
+        return;
+      }
 
-    const handleGrantAccess = (firId) => {
-        setShowGrantAccess(firId);
-    };
+      const [firsRes, logsRes] = await Promise.all([
+        axios.get(`http://localhost:5000/api/case/getFIRsByOfficer?address=${addr}`),
+        axios.get(`http://localhost:5000/api/case/getAccessLogs/${addr}`)
+      ]);
 
-    const handleSubmitAccess = (firId) => {
-        // TODO: Implement actual access granting logic
-        const fir = myFirs.find(f => f.id === firId);
-        if (fir) {
-            setMyFirs(prev => prev.map(f => 
-                f.id === firId ? 
-                { ...f, officers: [...f.officers, officerAddress] } : 
-                f
-            ));
-            setOfficerAddress('');
-            setShowGrantAccess(null);
-        }
-    };
+      const firNumbers = firsRes.data?.firs || [];
+      const firAccess = logsRes.data?.firAccess || {};
+      const grantedToMe = logsRes.data?.grantedToMe || [];
 
-    const handleRevokeAccess = (firId, officer) => {
-        // TODO: Implement actual access revocation logic
-        setMyFirs(prev => prev.map(f => 
-            f.id === firId ? 
-            { ...f, officers: f.officers.filter(o => o !== officer) } : 
-            f
-        ));
-    };
+      const enriched = firNumbers.map((num) => ({
+        number: String(num),
+        accessList: firAccess[String(num)] || []
+      }));
 
-    const handleViewCaseDiary = (caseDiaryId) => {
-        // TODO: Implement case diary viewing logic
-        console.log('Viewing case diary:', caseDiaryId);
-    };
+      setMyFirs(enriched);
+      setOtherFirs(grantedToMe);
+      if (enriched.length > 0) {
+        setExpandedMap(prev => (Object.keys(prev).length === 0 ? { [enriched[0].number]: true } : prev));
+      }
+    } catch (err) {
+      console.error('Error loading access logs:', err);
+      setPageError(
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        'Cannot connect to backend server (http://localhost:5000).'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [resolveOfficerProfile]);
 
-    return (
-        <Container>
-            {/* Left Sidebar */}
-            <Sidebar>
-                <Logo>Case Diary</Logo>
-                <nav>
-                    <NavList>
-                        <NavItem onClick={() => navigate('/dashboard')}>
-                            <FaFolder className="icon" /> Cases
-                        </NavItem>
-                        <NavItem onClick={() => navigate('/transfer-case')}>
-                            <FaExchangeAlt className="icon" /> Transfer Case
-                        </NavItem>
-                    </NavList>
-                </nav>
-            </Sidebar>
+  useEffect(() => {
+    loadAccessData();
+  }, [loadAccessData]);
 
-            {/* Main Content */}
-            <MainContent>
-                {/* Top Navigation Bar */}
-                <Header>
-                    <DateTime>Date and Time</DateTime>
-                    <ProfileSection>
-                        <ProfileButton
-                            onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-                        >
-                            <FaUser className="profile-icon" />
-                            <span>Investigating Officer</span>
-                            <FaCaretDown />
-                        </ProfileButton>
-                        {showProfileDropdown && (
-                            <ProfileDropdown>
-                                <ProfileDropdownItem onClick={() => navigate('/')}>
-                                    <FaSignOutAlt className="icon" />
-                                    <span>Logout</span>
-                                </ProfileDropdownItem>
-                            </ProfileDropdown>
-                        )}
-                    </ProfileSection>
-                </Header>
+  const handleOpenGrantModal = (firNumber) => {
+    setGrantModalFir(firNumber);
+    setGrantWallet('');
+    setGrantNote('');
+    setGrantError('');
+  };
 
-                {/* Form Container */}
-                <FormContainer>
-                    {/* Tab Navigation */}
-                    <TabNavigation>
-                        <Tab 
-                            className={activeTab === 'myFirs' ? 'active' : ''}
-                            onClick={() => setActiveTab('myFirs')}
-                        >
-                            My FIRs
-                        </Tab>
-                        <Tab 
-                            className={activeTab === 'otherFirs' ? 'active' : ''}
-                            onClick={() => setActiveTab('otherFirs')}
-                        >
-                            Other FIRs
-                        </Tab>
-                    </TabNavigation>
+  const handleGrantSubmit = async (e) => {
+    e.preventDefault();
+    const targetWallet = grantWallet.trim();
+    if (!grantModalFir || !targetWallet) return;
 
-                    {/* Content Container */}
-                    <ContentContainer>
-                        {activeTab === 'myFirs' && (
-                            <FIRList>
-                                {myFirs.map(fir => (
-                                    <FIRItem key={fir.id}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <div>{fir.number}</div>
-                                            <Button onClick={() => handleGrantAccess(fir.id)}>
-                                                Grant Access
-                                            </Button>
-                                        </div>
+    setGrantSubmitting(true);
+    setGrantError('');
+    try {
+      await axios.post('http://localhost:5000/api/case/grantAccessToFIR', {
+        firNumber: grantModalFir,
+        user: targetWallet
+      });
+      setExpandedMap(prev => ({ ...prev, [grantModalFir]: true }));
+      setGrantModalFir(null);
+      await loadAccessData();
+    } catch (err) {
+      console.error('Error granting access:', err);
+      setGrantError(
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        'Failed to grant access. Ensure the target wallet is registered as IO or Judge.'
+      );
+    } finally {
+      setGrantSubmitting(false);
+    }
+  };
 
-                                        {showGrantAccess === fir.id && (
-                                            <GrantAccessForm>
-                                                <Input
-                                                    type="text"
-                                                    placeholder="Officer's MetaMask Address"
-                                                    value={officerAddress}
-                                                    onChange={(e) => setOfficerAddress(e.target.value)}
-                                                />
-                                                <Button onClick={() => handleSubmitAccess(fir.id)}>Submit</Button>
-                                            </GrantAccessForm>
-                                        )}
+  const handleRevokeAccess = async (firNumber, targetWallet) => {
+    try {
+      await axios.post('http://localhost:5000/api/case/revokeAccessToFIR', {
+        firNumber,
+        user: targetWallet
+      });
+      await loadAccessData();
+    } catch (err) {
+      console.error('Error revoking access:', err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to revoke access.');
+    }
+  };
 
-                                        <Button onClick={() => setExpandedFir(expandedFir === fir.id ? null : fir.id)} style={{ marginTop: 10 }}>
-                                            {expandedFir === fir.id ? 'Hide' : 'Show'} Access Details
-                                        </Button>
+  const formatAddress = (addr) => {
+    if (!addr || addr.length < 12) return addr || 'Not connected';
+    return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+  };
 
-                                        {expandedFir === fir.id && (
-                                            <OfficerList>
-                                                {fir.officers.map((officer, index) => (
-                                                    <OfficerItem key={index}>
-                                                        <span>{officer}</span>
-                                                        <Button onClick={() => handleRevokeAccess(fir.id, officer)}>
-                                                            <FaTimes /> Revoke
-                                                        </Button>
-                                                    </OfficerItem>
-                                                ))}
-                                            </OfficerList>
-                                        )}
-                                    </FIRItem>
-                                ))}
-                            </FIRList>
-                        )}
+  return (
+    <Shell>
+      {/* Persistent Left Navigation Sidebar */}
+      <CommandRail>
+        <RailTop>
+          <BrandRow>
+            <BrandIconBox>
+              <span className="material-symbols-outlined" aria-hidden="true">shield_lock</span>
+            </BrandIconBox>
+            <BrandText>
+              <BrandTitle>Case Diary</BrandTitle>
+              <BrandSubtitle>CaseSecure Ledger</BrandSubtitle>
+            </BrandText>
+          </BrandRow>
 
-                        {activeTab === 'otherFirs' && (
-                            <FIRList>
-                                {otherFirs.map(fir => (
-                                    <FIRItem key={fir.id}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <div>{fir.number}</div>
-                                            <Button onClick={() => setExpandedFir(expandedFir === fir.id ? null : fir.id)}>
-                                                {expandedFir === fir.id ? 'Hide' : 'Show'} Case Diaries
-                                            </Button>
-                                        </div>
+          <NavList aria-label="Case Diary Navigation">
+            <NavButton type="button" onClick={() => navigate('/dashboard')}>
+              <span className="material-symbols-outlined" aria-hidden="true">folder_open</span>
+              <span>Cases</span>
+            </NavButton>
 
-                                        {expandedFir === fir.id && (
-                                            <CaseDiaryList>
-                                                {fir.caseDiaries.map((caseDiary, index) => (
-                                                    <CaseDiaryItem key={index}>
-                                                        <span>{caseDiary.title}</span>
-                                                        <Button onClick={() => handleViewCaseDiary(caseDiary.id)}>
-                                                            View
-                                                        </Button>
-                                                    </CaseDiaryItem>
-                                                ))}
-                                            </CaseDiaryList>
-                                        )}
-                                    </FIRItem>
-                                ))}
-                            </FIRList>
-                        )}
-                    </ContentContainer>
-                </FormContainer>
-            </MainContent>
-        </Container>
-    );
+            <NavButton type="button" $active onClick={() => navigate('/access-logs')}>
+              <span className="material-symbols-outlined" aria-hidden="true">description</span>
+              <span>Access Logs</span>
+            </NavButton>
+
+            <NavButton type="button" onClick={() => navigate('/transfer-case')}>
+              <span className="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
+              <span>Transfer Case</span>
+            </NavButton>
+          </NavList>
+        </RailTop>
+
+        <NodeStatusFooter>
+          <div className="status-row">
+            <span className="status-label">Precinct Node</span>
+            <span className="status-badge">SYNCED</span>
+          </div>
+          <span className="block-label">GANACHE :7545 · CHAIN #1337</span>
+        </NodeStatusFooter>
+      </CommandRail>
+
+      {/* Main Workspace Area */}
+      <MainSurface>
+        {/* Top Header Bar */}
+        <TopHeaderBar>
+          <LiveClock />
+
+          <OfficerMenuWrapper>
+            <OfficerMenuButton
+              type="button"
+              aria-expanded={showProfileDropdown}
+              onClick={() => setShowProfileDropdown(prev => !prev)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">account_circle</span>
+              <span>{officerName}</span>
+              <span className="material-symbols-outlined" aria-hidden="true">arrow_drop_down</span>
+            </OfficerMenuButton>
+
+            {showProfileDropdown && (
+              <OfficerDropdown>
+                <div className="user-meta">
+                  <span className="user-name">{officerName}</span>
+                  <span className="user-sub">{officerEmail || 'Investigating Officer'}</span>
+                </div>
+                <div className="wallet-row">
+                  <span className="wallet-label">MetaMask</span>
+                  <span className="wallet-addr">{formatAddress(officerAddress)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="logout-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    logoutUser(navigate);
+                  }}
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">logout</span>
+                  <span>Sign Out</span>
+                </button>
+              </OfficerDropdown>
+            )}
+          </OfficerMenuWrapper>
+        </TopHeaderBar>
+
+        {/* Tabs & Panels */}
+        <MainContent>
+          <TabBar role="tablist" aria-label="FIR Access Scope">
+            <TabButton
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'myFirs'}
+              $active={activeTab === 'myFirs'}
+              onClick={() => setActiveTab('myFirs')}
+            >
+              My FIRs
+            </TabButton>
+            <TabButton
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'otherFirs'}
+              $active={activeTab === 'otherFirs'}
+              onClick={() => setActiveTab('otherFirs')}
+            >
+              Other FIRs
+            </TabButton>
+          </TabBar>
+
+          {pageError && <ErrorBanner role="alert">{pageError}</ErrorBanner>}
+
+          {activeTab === 'myFirs' && (
+            <PanelStack>
+              {loading ? (
+                <EmptyBox>Loading your on-chain FIR permissions...</EmptyBox>
+              ) : myFirs.length > 0 ? (
+                myFirs.map((fir) => {
+                  const isExpanded = Boolean(expandedMap[fir.number]);
+                  return (
+                    <FirCard key={fir.number}>
+                      <FirCardTop>
+                        <div className="left-col">
+                          <div className="meta-row">
+                            <span className="fir-id">FIR #{fir.number}</span>
+                            <span className="fir-sub">Owner: {formatAddress(officerAddress)}</span>
+                            <span className="auth-count">· {fir.accessList.length} authorized</span>
+                          </div>
+                          <div>
+                            <PrimaryButton
+                              type="button"
+                              $compact
+                              onClick={() =>
+                                setExpandedMap(prev => ({
+                                  ...prev,
+                                  [fir.number]: !prev[fir.number]
+                                }))
+                              }
+                            >
+                              <span className="material-symbols-outlined" aria-hidden="true">
+                                {isExpanded ? 'expand_less' : 'visibility'}
+                              </span>
+                              <span>{isExpanded ? 'Hide Access Details' : 'Show Access Details'}</span>
+                            </PrimaryButton>
+                          </div>
+                        </div>
+
+                        <PrimaryButton type="button" onClick={() => handleOpenGrantModal(fir.number)}>
+                          <span className="material-symbols-outlined" aria-hidden="true">person_add</span>
+                          <span>Grant Access</span>
+                        </PrimaryButton>
+                      </FirCardTop>
+
+                      {isExpanded && (
+                        <AccessTableWrap>
+                          <div className="scroll-wrap">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Role</th>
+                                  <th>Wallet</th>
+                                  <th>Block</th>
+                                  <th>Tx Hash</th>
+                                  <th style={{ textAlign: 'right' }}>Control</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {fir.accessList.length > 0 ? (
+                                  fir.accessList.map((entry) => (
+                                    <tr key={entry.wallet}>
+                                      <td>
+                                        <span className="role-pill">{entry.role}</span>
+                                      </td>
+                                      <td className="wallet-cell">{formatAddress(entry.wallet)}</td>
+                                      <td className="tx-cell">#{entry.blockNumber}</td>
+                                      <td className="tx-cell">{formatAddress(entry.txHash)}</td>
+                                      <td style={{ textAlign: 'right' }}>
+                                        <RevokeButton
+                                          type="button"
+                                          onClick={() => handleRevokeAccess(fir.number, entry.wallet)}
+                                        >
+                                          Revoke
+                                        </RevokeButton>
+                                      </td>
+                                    </tr>
+                                  ))
+                                ) : (
+                                  <tr>
+                                    <td colSpan={5} className="empty-cell">
+                                      No external officers or judges currently granted access to FIR #{fir.number}.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </AccessTableWrap>
+                      )}
+                    </FirCard>
+                  );
+                })
+              ) : (
+                <EmptyBox>No FIRs found for your officer wallet yet. Create an FIR from Cases first.</EmptyBox>
+              )}
+            </PanelStack>
+          )}
+
+          {activeTab === 'otherFirs' && (
+            <PanelStack>
+              {loading ? (
+                <EmptyBox>Loading shared FIRs...</EmptyBox>
+              ) : otherFirs.length > 0 ? (
+                otherFirs.map((fir) => (
+                  <OtherFirCard key={`${fir.firNumber}-${fir.txHash}`}>
+                    <div className="left-col">
+                      <div className="top-row">
+                        <span className="fir-id">FIR #{fir.firNumber}</span>
+                        <span className="role-badge">{fir.role}</span>
+                      </div>
+                      <span className="owner-text">Owner: {formatAddress(fir.owner)}</span>
+                    </div>
+                    <div className="right-col">
+                      <span className="tx-text">{formatAddress(fir.txHash)}</span>
+                      <PrimaryButton
+                        type="button"
+                        $compact
+                        onClick={() => navigate('/case-details', { state: { selectedFIR: fir.firNumber } })}
+                      >
+                        Open Case
+                      </PrimaryButton>
+                    </div>
+                  </OtherFirCard>
+                ))
+              ) : (
+                <EmptyBox>No other FIRs have granted access to your wallet yet.</EmptyBox>
+              )}
+            </PanelStack>
+          )}
+        </MainContent>
+      </MainSurface>
+
+      {/* Grant Access Modal */}
+      {grantModalFir && (
+        <ModalOverlay>
+          <ModalCard>
+            <ModalHeader>
+              <div className="title-col">
+                <h2>Grant Access</h2>
+                <span className="fir-tag">FIR #{grantModalFir}</span>
+              </div>
+              <CloseIconBtn
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setGrantModalFir(null)}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
+              </CloseIconBtn>
+            </ModalHeader>
+
+            <ModalForm onSubmit={handleGrantSubmit}>
+              <ModalField>
+                <span>Officer or Judge Note (Optional)</span>
+                <input
+                  type="text"
+                  value={grantNote}
+                  onChange={(e) => setGrantNote(e.target.value)}
+                  placeholder="e.g., Judge / Co-Investigator"
+                />
+              </ModalField>
+
+              <ModalField $mono>
+                <span>Target MetaMask Wallet</span>
+                <input
+                  type="text"
+                  required
+                  value={grantWallet}
+                  onChange={(e) => setGrantWallet(e.target.value)}
+                  placeholder="0x90F8bf6A479f320ead074411a4B0e7944Ea8c9C1"
+                />
+              </ModalField>
+
+              {grantError && <ErrorBanner role="alert">{grantError}</ErrorBanner>}
+
+              <ModalActions>
+                <CancelButton type="button" onClick={() => setGrantModalFir(null)}>
+                  Cancel
+                </CancelButton>
+                <PrimaryButton type="submit" disabled={grantSubmitting}>
+                  <span className="material-symbols-outlined" aria-hidden="true">key</span>
+                  <span>{grantSubmitting ? 'Granting...' : 'Sign & Grant Access'}</span>
+                </PrimaryButton>
+              </ModalActions>
+            </ModalForm>
+          </ModalCard>
+        </ModalOverlay>
+      )}
+    </Shell>
+  );
 };
 
 export default AccessLogsPage;

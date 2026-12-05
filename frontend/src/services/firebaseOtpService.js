@@ -63,7 +63,9 @@ export const sendOTPToEmail = async (email) => {
     // Always store local fallback when Firestore write fails or EmailJS is unavailable
     saveDevOtp(email, otp);
 
-    const emailSent = await sendEmailWithOTP(email, otp);
+    const emailResult = await sendEmailWithOTP(email, otp);
+    const emailSent = typeof emailResult === 'object' ? emailResult.ok : Boolean(emailResult);
+    const emailError = typeof emailResult === 'object' ? emailResult.error : '';
 
     if (emailSent) {
         return {
@@ -73,10 +75,11 @@ export const sendOTPToEmail = async (email) => {
         };
     }
 
-    console.info(`[DEV OTP] EmailJS unavailable. OTP for ${email}: ${otp} (Firestore stored: ${storedInFirestore})`);
+    console.info(`[DEV OTP] EmailJS failed (${emailError}). OTP for ${email}: ${otp} (Firestore stored: ${storedInFirestore})`);
     return {
         success: true,
         emailSent: false,
+        emailError,
         devOtp: otp,
         message: "Email service unavailable — use the Dev OTP shown below."
     };

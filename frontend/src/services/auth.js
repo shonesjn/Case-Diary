@@ -88,10 +88,10 @@ export const loginUser = async (email, password) => {
     
 
  const logoutUser = async (navigate) => {
-    
-    
     try {
-        
+        localStorage.removeItem("walletAuth");
+        localStorage.removeItem("userAddress");
+        window.dispatchEvent(new Event("auth-change"));
         await signOut(auth);
         console.log("User logged out successfully");
         navigate("/login");
@@ -110,6 +110,9 @@ export {logoutUser};
 
 // Force logout - can be called on app initialization if you want to ensure users start at login
 export const forceLogout = async () => {
+    localStorage.removeItem("walletAuth");
+    localStorage.removeItem("userAddress");
+    window.dispatchEvent(new Event("auth-change"));
     return await signOut(auth);
 };
 

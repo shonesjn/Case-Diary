@@ -63,6 +63,7 @@ contract CaseDiarySystem {
         uint256 fileSize;
         string sha256Hash;
         string storageRef;
+        string ipfsCid;
         address registeredBy;
         address currentCustodian;
         uint256 registeredAt;
@@ -99,6 +100,7 @@ contract CaseDiarySystem {
         uint256 indexed firNumber,
         string evidenceType,
         string sha256Hash,
+        string ipfsCid,
         address registeredBy
     );
 
@@ -396,11 +398,13 @@ contract CaseDiarySystem {
         string memory mimeType,
         uint256 fileSize,
         string memory sha256Hash,
-        string memory storageRef
+        string memory storageRef,
+        string memory ipfsCid
     ) external onlyIO returns (uint256) {
         require(!isSuspendedOrDeceased[msg.sender], "IO is suspended or deceased");
         require(firCases[firNumber].firNumber != 0, "FIR does not exist");
         require(firCases[firNumber].currentIO == msg.sender, "Only current IO can register evidence");
+        require(bytes(ipfsCid).length > 0, "IPFS CID is required");
 
         uint256 evidenceId = nextEvidenceId++;
         evidenceItems[evidenceId] = EvidenceItem({
@@ -413,6 +417,7 @@ contract CaseDiarySystem {
             fileSize: fileSize,
             sha256Hash: sha256Hash,
             storageRef: storageRef,
+            ipfsCid: ipfsCid,
             registeredBy: msg.sender,
             currentCustodian: msg.sender,
             registeredAt: block.timestamp,
@@ -421,7 +426,7 @@ contract CaseDiarySystem {
 
         firEvidenceIds[firNumber].push(evidenceId);
 
-        emit EvidenceRegistered(evidenceId, firNumber, evidenceType, sha256Hash, msg.sender);
+        emit EvidenceRegistered(evidenceId, firNumber, evidenceType, sha256Hash, ipfsCid, msg.sender);
         return evidenceId;
     }
 

@@ -179,6 +179,12 @@
         },
         {
           "indexed": false,
+          "internalType": "string",
+          "name": "ipfsCid",
+          "type": "string"
+        },
+        {
+          "indexed": false,
           "internalType": "address",
           "name": "registeredBy",
           "type": "address"
@@ -544,6 +550,11 @@
           "type": "string"
         },
         {
+          "internalType": "string",
+          "name": "ipfsCid",
+          "type": "string"
+        },
+        {
           "internalType": "address",
           "name": "registeredBy",
           "type": "address"
@@ -841,6 +852,11 @@
               "type": "string"
             },
             {
+              "internalType": "string",
+              "name": "ipfsCid",
+              "type": "string"
+            },
+            {
               "internalType": "address",
               "name": "registeredBy",
               "type": "address"
@@ -924,6 +940,11 @@
             {
               "internalType": "string",
               "name": "storageRef",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "ipfsCid",
               "type": "string"
             },
             {
@@ -1151,6 +1172,11 @@
         {
           "internalType": "string",
           "name": "storageRef",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "ipfsCid",
           "type": "string"
         }
       ],

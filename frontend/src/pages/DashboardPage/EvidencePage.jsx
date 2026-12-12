@@ -633,6 +633,8 @@ const EvidencePage = () => {
   const [evidenceType, setEvidenceType] = useState('CCTV Footage');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [retrievingId, setRetrievingId] = useState(null);
+  const [retrievalStatus, setRetrievalStatus] = useState(null);
   const [regError, setRegError] = useState('');
   const [regResult, setRegResult] = useState(null);
 
@@ -761,6 +763,43 @@ const EvidencePage = () => {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRetrieveEvidence = async (item) => {
+    setRetrievalStatus(null);
+    setRetrievingId(item.evidenceId);
+    try {
+      const url = `http://localhost:5000/api/evidence/${item.evidenceId}/download?address=${encodeURIComponent(officerAddress)}`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || `Retrieval failed (HTTP ${response.status})`);
+      }
+
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = item.fileName || `evidence-${item.evidenceId}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(blobUrl);
+
+      setRetrievalStatus({
+        type: 'success',
+        message: item.ipfsCid
+          ? `Retrieved EV-${item.evidenceId} from IPFS (${item.ipfsCid.slice(0, 12)}...${item.ipfsCid.slice(-6)}).`
+          : `Retrieved EV-${item.evidenceId}.`
+      });
+    } catch (err) {
+      setRetrievalStatus({
+        type: 'error',
+        message: err.message || 'Failed to retrieve evidence from IPFS.'
+      });
+    } finally {
+      setRetrievingId(null);
     }
   };
 
@@ -970,8 +1009,13 @@ const EvidencePage = () => {
                 <div className="full-span">
                   <SuccessBanner>
                     <span className="headline">
-                      Evidence #{regResult.evidenceId} Registered On-Chain for FIR #{regResult.firNumber}
+                      Evidence #{regResult.evidenceId} Uploaded to IPFS &amp; Registered On-Chain for FIR #{regResult.firNumber}
                     </span>
+                    {regResult.ipfsCid && (
+                      <span className="meta-line">
+                        IPFS CID ({regResult.ipfsProvider || 'ipfs'}): {regResult.ipfsCid}
+                      </span>
+                    )}
                     <span className="meta-line">Tx Hash: {regResult.transactionHash}</span>
                     <span className="meta-line">SHA-256: {regResult.sha256Hash}</span>
                   </SuccessBanner>
@@ -981,11 +1025,21 @@ const EvidencePage = () => {
               <div className="full-span" style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <PrimaryButton type="submit" disabled={submitting || !selectedFir}>
                   <span className="material-symbols-outlined" aria-hidden="true">verified_user</span>
-                  <span>{submitting ? 'Hashing & Sealing On-Chain...' : 'Register Evidence'}</span>
+                  <span>{submitting ? 'Uploading to IPFS & Sealing On-Chain...' : 'Register Evidence'}</span>
                 </PrimaryButton>
               </div>
             </FormGrid>
           </Card>
+
+          {retrievalStatus && (
+            retrievalStatus.type === 'error' ? (
+              <ErrorBanner role="alert">{retrievalStatus.message}</ErrorBanner>
+            ) : (
+              <SuccessBanner>
+                <span className="headline">{retrievalStatus.message}</span>
+              </SuccessBanner>
+            )
+          )}
 
           {/* Registered Evidence List for Selected FIR */}
           <EvidenceTableWrap>
@@ -997,6 +1051,7 @@ const EvidencePage = () => {
                     <th>Type</th>
                     <th>File</th>
                     <th>Description</th>
+                    <th>IPFS CID</th>
                     <th>SHA-256 Fingerprint</th>
                     <th>Tx Reference</th>
                     <th>Registered</th>
@@ -1006,7 +1061,7 @@ const EvidencePage = () => {
                 <tbody>
                   {loadingEvidence ? (
                     <tr>
-                      <td colSpan={8} className="empty-cell">Loading registered evidence...</td>
+                      <td colSpan={9} className="empty-cell">Loading registered evidence...</td>
                     </tr>
                   ) : evidenceList.length > 0 ? (
                     evidenceList.map((item) => (
@@ -1020,6 +1075,11 @@ const EvidencePage = () => {
                           <div className="hash-cell">{formatBytes(item.fileSize)}</div>
                         </td>
                         <td>{item.description}</td>
+                        <td className="hash-cell" title={item.ipfsCid || 'Not available'}>
+                          {item.ipfsCid
+                            ? `${item.ipfsCid.slice(0, 12)}...${item.ipfsCid.slice(-6)}`
+                            : '—'}
+                        </td>
                         <td className="hash-cell" title={item.sha256Hash}>
                           {item.sha256Hash.slice(0, 14)}...{item.sha256Hash.slice(-8)}
                         </td>
@@ -1046,22 +1106,18 @@ const EvidencePage = () => {
                           </OutlineButton>
                           <OutlineButton
                             type="button"
-                            onClick={() =>
-                              window.open(
-                                `http://localhost:5000/api/evidence/${item.evidenceId}/download?address=${officerAddress}`,
-                                '_blank'
-                              )
-                            }
+                            disabled={retrievingId === item.evidenceId}
+                            onClick={() => handleRetrieveEvidence(item)}
                           >
-                            <span className="material-symbols-outlined" aria-hidden="true">download</span>
-                            <span>Download</span>
+                            <span className="material-symbols-outlined" aria-hidden="true">cloud_download</span>
+                            <span>{retrievingId === item.evidenceId ? 'Retrieving...' : 'Retrieve'}</span>
                           </OutlineButton>
                         </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={8} className="empty-cell">
+                      <td colSpan={9} className="empty-cell">
                         {selectedFir
                           ? `No evidence registered for FIR #${selectedFir} yet.`
                           : 'Select an FIR to view registered evidence.'}
